@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rede D'Angelis · Gestão em tempo real (demo)</title>
+<style>
+:root{--bg:#0F1419;--card:#19212A;--line:#222C36;--mute:#9AA7B4;--text:#E8EDF2;--amber:#F5B544;--green:#6FD3A0;--red:#FF8A7A;--track:#2F3B48}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px}
+.wrap{max-width:1100px;margin:0 auto;padding:16px 16px 96px}
+.demo{background:#2A2217;color:#F3DDB4;font-size:12px;text-align:center;padding:8px 12px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:8px 0 16px}
+h1{margin:0;font-size:22px}h2{margin:0;font-size:16px}
+.sub{color:var(--mute);font-size:13px}
+.live{display:flex;align-items:center;gap:6px;color:var(--green);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.3}}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:14px}
+.card{background:var(--card);border-radius:14px;padding:14px}
+.k{color:var(--mute);font-size:12px}.v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.d{font-size:12px;margin-top:2px}
+.g{color:var(--green)}.a{color:var(--amber)}.r{color:var(--red)}.m{color:var(--mute)}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+button.row{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:44px}
+button.row:hover{background:#1E2832}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{color:var(--mute);font-weight:500;font-size:12px;text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:10px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+.scroll{overflow-x:auto}
+.bar{height:8px;border-radius:4px;background:var(--track);margin-top:6px}
+.bar>i{display:block;height:8px;border-radius:4px;transition:width .6s}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip{background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:10px 14px;font:inherit;cursor:pointer;min-height:44px}
+.chip.on{border-color:var(--amber);color:var(--amber)}
+.alert{display:flex;gap:12px;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.alert>span{width:4px;border-radius:2px;flex-shrink:0}
+.feed{font-size:13px}
+.flash{animation:f 1.2s}
+@keyframes f{from{background:#24303B}to{background:transparent}}
+.chart{display:flex;align-items:flex-end;gap:4px;height:90px;margin-top:10px}
+.chart>div{flex:1;background:var(--track);border-radius:3px 3px 0 0;min-height:2px;transition:height .6s}
+.chart>div.now{background:var(--amber)}
+.hours{display:flex;gap:4px;font-size:10px;color:var(--mute);margin-top:4px}.hours>span{flex:1;text-align:center}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center}
+nav .in{display:grid;grid-template-columns:repeat(4,1fr);width:100%;max-width:640px;padding:6px 8px 14px}
+nav button{background:none;border:0;color:var(--mute);font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:48px;justify-content:center;cursor:pointer;position:relative}
+nav button.on{color:var(--amber)}
+.badge{position:absolute;top:2px;left:calc(50% + 6px);background:var(--red);color:#1a0d0b;font-size:10px;font-weight:700;border-radius:999px;padding:1px 5px}
+.foot{color:var(--mute);font-size:11px;margin-top:20px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="demo">Demonstração · vendas, custos e estoques simulados · preços de referência: levantamento ANP para Montes Claros</div>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="sub" id="hdate"></div>
+      <h1 id="htitle"></h1>
+    </div>
+    <div class="live"><span class="dot"></span><span id="hlive">Ao vivo</span></div>
+  </header>
+  <main id="view"></main>
+  <div class="foot" id="foot"></div>
+</div>
+<nav><div class="in" id="nav"></div></nav>
+
+<script>
+// ===== Configuração (edite aqui) =====
+const CONFIG = {
+  rede: "Rede D'Angelis",
+  cidade: "Montes Claros/MG",
+  metaMargem: 0.60,          // R$/L desejado
+  estoqueCriticoPct: 20,     // % do tanque
+  tickMs: 1500,
+  // Referência ANP — médias de Montes Claros publicadas a partir do levantamento semanal da ANP
+  anp: { gc:{v:5.97,ref:"out/2026"}, ga:{v:6.34,ref:"jul/2026"}, et:{v:3.98,ref:"out/2026"}, ds:{v:6.93,ref:"out/2026"} },
+  postos: [
+    { id:"br251", nome:"Posto D'Angelis · BR-251", local:"Chácara Recanto dos Araçás", bicos:10, rodovia:true },
+    { id:"u2", nome:"Unidade 02", local:"[endereço a definir]", bicos:8 },
+    { id:"u3", nome:"Unidade 03", local:"[endereço a definir]", bicos:6 },
+    { id:"u4", nome:"Unidade 04", local:"[endereço a definir]", bicos:6 }
+  ]
+};
+const PROD = [
+  {id:"gc", nome:"Gasolina C"}, {id:"ga", nome:"Gasolina aditivada"},
+  {id:"et", nome:"Etanol"}, {id:"ds", nome:"Diesel S10"}
+];
+
+// ===== Utilidades =====
+const brl = (n,d=2)=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL",minimumFractionDigits:d,maximumFractionDigits:d});
+const num = (n,d=0)=>n.toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
+const mil = n=> n>=1000 ? "R$ "+num(n/1000,1)+" mil" : brl(n,0);
+const rnd = (a,b)=>a+Math.random()*(b-a);
+const pick = w=>{let s=Object.values(w).reduce((a,b)=>a+b,0),r=Math.random()*s;for(const k in w){r-=w[k];if(r<=0)return k}return Object.keys(w)[0]};
+const hhmm = d=>d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+const ICON = {
+  rede:'<path d="M3 12l9-8 9 8v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  posto:'<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3M7 7h5v4H7z"/>',
+  alerta:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>',
+  preco:'<path d="M20 12l-8 8-9-9V3h8zM7.5 7.5h.01"/>'
+};
+const svg = p=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+
+// ===== Estado simulado =====
+const now0 = new Date();
+const S = { view:"rede", posto:CONFIG.postos[0].id, feed:[], alerts:[], compras:[], hours:{}, ticks:0, lastId:null };
+const hourKey = d=>d.getHours();
+
+for (const p of CONFIG.postos){
+  const scale = p.rodovia ? 1.5 : rnd(0.7,1.1);
+  p.mix = p.rodovia ? {gc:30,ga:8,et:12,ds:50} : {gc:52,ga:12,et:28,ds:8};
+  p.base = {}; p.preco = {}; p.custo = {}; p.tank = {}; p.v = {}; p.conv = 0; p.ab = 0;
+  for (const pr of PROD){
+    p.base[pr.id] = 9000*scale*p.mix[pr.id]/100;            // litros/dia estimados
+    p.preco[pr.id] = +(CONFIG.anp[pr.id].v + rnd(-0.10,0.12)).toFixed(2);
+    p.custo[pr.id] = +(p.preco[pr.id] - rnd(0.48,0.78)).toFixed(2);
+    const cap = pr.id==="ds" && p.rodovia ? 30000 : (pr.id==="gc" ? 30000 : 15000);
+    p.tank[pr.id] = { cap, nivel: cap*rnd(0.25,0.85) };
+    // vendas acumuladas desde 06h
+    const h = Math.max(0.5, now0.getHours()+now0.getMinutes()/60 - 6);
+    const L = p.base[pr.id]*Math.min(h,18)/18*rnd(0.85,1.1);
+    p.v[pr.id] = { L, rec: L*p.preco[pr.id], mg: L*(p.preco[pr.id]-p.custo[pr.id]) };
+  }
+  p.ab = Math.round(Object.values(p.v).reduce((a,x)=>a+x.L,0)/38);
+  p.conv = p.ab*rnd(6,11);
+  p.bicosAtivos = p.bicos;
+}
+// histórico por hora
+for (let i=11;i>=0;i--){
+  const d=new Date(now0.getTime()-i*3600e3), h=d.getHours();
+  const f = h>=6&&h<=22 ? (h>=7&&h<=9||h>=17&&h<=19 ? 1.3 : 0.9) : 0.15;
+  S.hours[h] = i===0 ? 0 : CONFIG.postos.reduce((a,p)=>a+Object.values(p.base).reduce((x,y)=>x+y,0),0)/18*f*rnd(0.85,1.15);
+}
+// compras iniciais (NF-e simuladas)
+const DIST = ["Distribuidora A","Distribuidora B","Distribuidora C"];
+for (let i=0;i<4;i++){
+  const p=CONFIG.postos[i%CONFIG.postos.length], pr=PROD[(i+1)%4];
+  S.compras.push({t:new Date(now0.getTime()-(i+1)*26*3600e3), posto:p.nome, prod:pr.nome, L:pr.id==="ds"?15000:10000, custo:p.custo[pr.id], dist:DIST[i%3], trend:0});
+}
+// alertas iniciais
+function addAlert(tipo,nivel,titulo,texto,key){
+  if (key && S.alerts.some(a=>a.key===key && !a.ok)) return;
+  S.alerts.unshift({t:new Date(),tipo,nivel,titulo,texto,key,ok:false});
+  S.alerts = S.alerts.slice(0,30);
+}
+
+// ===== Motor da simulação =====
+function tick(){
+  S.ticks++;
+  const t = new Date();
+  for (const p of CONFIG.postos){
+    const rate = p.rodovia ? 0.75 : 0.55;
+    if (Math.random() > rate) continue;
+    const prod = pick(p.mix);
+    const caminhao = prod==="ds" && p.rodovia && Math.random()<0.5;
+    const L = caminhao ? rnd(120,420) : rnd(12,48);
+    const tk = p.tank[prod];
+    if (tk.nivel < L) continue;
+    tk.nivel -= L;
+    const v = p.v[prod];
+    v.L += L; v.rec += L*p.preco[prod]; v.mg += L*(p.preco[prod]-p.custo[prod]);
+    p.ab++; if (Math.random()<0.18) p.conv += rnd(8,45);
+    const bico = 1+Math.floor(Math.random()*p.bicos);
+    const pag = pick(caminhao ? {"Frota":70,"Cartão":20,"Pix":10} : {"Pix":40,"Cartão":45,"Dinheiro":10,"Frota":5});
+    S.hours[hourKey(t)] = (S.hours[hourKey(t)]||0) + L;
+    const id = S.ticks+"-"+p.id;
+    S.feed.unshift({id,t,posto:p.nome,prod:PROD.find(x=>x.id===prod).nome,L,val:L*p.preco[prod],bico,pag});
+    S.lastId = id;
+
+    // estoque crítico → alerta e entrega programada
+    const pct = tk.nivel/tk.cap*100;
+    if (pct < CONFIG.estoqueCriticoPct){
+      addAlert("estoque","r",`Estoque crítico · ${PROD.find(x=>x.id===prod).nome}`,
+        `${p.nome}: ${num(pct)}% do tanque (${num(tk.nivel)} L). Cobre ~${num(tk.nivel/p.base[prod]*24,0)} h de venda.`, "est-"+p.id+prod);
+      if (!tk.pedido){ tk.pedido = S.ticks + 25 + Math.floor(Math.random()*20); }
+    }
+    if (tk.pedido && S.ticks >= tk.pedido){
+      const Lc = Math.min(tk.cap - tk.nivel, tk.cap*0.6);
+      const novo = +(p.custo[prod] + rnd(-0.06,0.12)).toFixed(2);
+      const trend = Math.sign(novo - p.custo[prod]);
+      p.custo[prod] = novo; tk.nivel += Lc; tk.pedido = null;
+      S.compras.unshift({t, posto:p.nome, prod:PROD.find(x=>x.id===prod).nome, L:Lc, custo:novo, dist:DIST[Math.floor(Math.random()*3)], trend});
+      S.compras = S.compras.slice(0,12);
+      S.alerts.forEach(a=>{ if(a.key==="est-"+p.id+prod) a.ok=true; });
+      const m = p.preco[prod]-novo;
+      if (m < CONFIG.metaMargem) addAlert("margem","a","Margem abaixo da meta",
+        `${p.nome} · ${PROD.find(x=>x.id===prod).nome}: nova carga a ${brl(novo)}/L deixa a margem em ${brl(m)}/L (meta ${brl(CONFIG.metaMargem)}).`, "mg-"+p.id+prod+S.ticks);
+    }
+  }
+  // eventos ocasionais
+  if (S.ticks % 45 === 0){
+    const p = CONFIG.postos[Math.floor(Math.random()*CONFIG.postos.length)], pr = PROD[Math.floor(Math.random()*4)];
+    addAlert("conc","r","Divergência bomba × tanque", `${p.nome} · ${pr.nome}: diferença de ${num(rnd(0.6,1.4),1)}% entre o vendido nos bicos e a medição do tanque.`, "conc"+S.ticks);
+  }
+  if (S.ticks % 70 === 0){
+    const p = CONFIG.postos[Math.floor(Math.random()*CONFIG.postos.length)];
+    p.bicosAtivos = Math.max(p.bicos-1, p.bicosAtivos-1);
+    addAlert("bico","a","Bico sem comunicação", `${p.nome}: 1 bico parou de enviar dados ao concentrador.`, "bico-"+p.id);
+  }
+  S.feed = S.feed.slice(0,10);
+  render();
+}
+
+// ===== Cálculos =====
+function tot(list){
+  let L=0,rec=0,mg=0,ab=0,conv=0;
+  for (const p of list){ for (const k in p.v){L+=p.v[k].L;rec+=p.v[k].rec;mg+=p.v[k].mg;} ab+=p.ab; conv+=p.conv; }
+  return {L,rec,mg,ab,conv,mgL:L?mg/L:0,ticket:ab?rec/ab:0};
+}
+const status = mgL => mgL>=CONFIG.metaMargem+0.03 ? ["g","Acima da meta"] : mgL>=CONFIG.metaMargem ? ["g","Na meta"] : mgL>=CONFIG.metaMargem-0.05 ? ["a","Atenção"] : ["r","Abaixo da meta"];
+const abertos = ()=>S.alerts.filter(a=>!a.ok);
+
+// ===== Telas =====
+function kpi(k,v,d,c="m"){return `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="d ${c}">${d}</div></div>`}
+
+function viewRede(){
+  const T = tot(CONFIG.postos);
+  const [sc,st] = status(T.mgL);
+  const hs = []; for(let i=11;i>=0;i--){const h=(new Date().getHours()-i+24)%24; hs.push([h,S.hours[h]||0]);}
+  const max = Math.max(...hs.map(x=>x[1]),1);
+  const rank = CONFIG.postos.map(p=>({p,t:tot([p])})).sort((a,b)=>b.t.L-a.t.L);
+  return `
+  <div class="grid">
+    ${kpi("Volume vendido hoje", num(T.L)+" L", num(T.ab)+" abastecimentos")}
+    ${kpi("Faturamento combustível", mil(T.rec), "Ticket médio "+brl(T.ticket,0))}
+    ${kpi("Margem por litro", brl(T.mgL), "Meta "+brl(CONFIG.metaMargem)+" · "+st, sc)}
+    ${kpi("Margem bruta", mil(T.mg), num(T.mg/T.rec*100,1)+"% do faturamento")}
+    ${kpi("Conveniência", mil(T.conv), "Todas as unidades")}
+    ${kpi("Alertas abertos", abertos().length, abertos().length? "Toque em Alertas":"Tudo em ordem", abertos().length?"r":"g")}
+  </div>
+  <div class="cols">
+    <div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between"><h2>Litros por hora</h2><span class="sub">últimas 12 h</span></div>
+        <div class="chart">${hs.map((x,i)=>`<div class="${i===11?"now":""}" style="height:${Math.max(2,x[1]/max*100)}%" title="${x[0]}h: ${num(x[1])} L"></div>`).join("")}</div>
+        <div class="hours">${hs.map(x=>`<span>${x[0]}h</span>`).join("")}</div>
+      </div>
+      <div class="sec"><h2>Ranking das unidades</h2><span class="sub">por volume</span></div>
+      <div class="card" style="padding:0 14px">
+        ${rank.map(({p,t})=>{const [c,s]=status(t.mgL);return `<button class="row" data-posto="${p.id}"><span><b>${p.nome}</b><br><span class="sub">${num(t.L)} L · ${brl(t.mgL)}/L · ${mil(t.rec)}</span></span><span class="${c}" style="font-size:12px;white-space:nowrap">${s}</span></button>`}).join("")}
+      </div>
+    </div>
+    <div>
+      <div class="sec" style="margin-top:0"><h2>Abastecimentos ao vivo</h2><span class="sub">concentrador</span></div>
+      <div class="card feed" style="padding:0 14px">
+        ${S.feed.length?S.feed.map(f=>`<div class="row ${f.id===S.lastId?"flash":""}"><span><b>${num(f.L,1)} L · ${f.prod}</b><br><span class="sub">${f.posto} · bico ${f.bico} · ${f.pag}</span></span><span style="text-align:right">${brl(f.val)}<br><span class="sub">${hhmm(f.t)}</span></span></div>`).join(""):`<div class="row sub">Aguardando o primeiro abastecimento…</div>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+function viewPosto(){
+  const p = CONFIG.postos.find(x=>x.id===S.posto), T = tot([p]);
+  const [sc,st] = status(T.mgL);
+  return `
+  <div class="chips">${CONFIG.postos.map(x=>`<button class="chip ${x.id===p.id?"on":""}" data-posto="${x.id}">${x.nome}</button>`).join("")}</div>
+  <div class="sub" style="margin-bottom:10px">${p.local} · <span class="${p.bicosAtivos<p.bicos?"a":"g"}">${p.bicosAtivos} de ${p.bicos} bicos ativos</span></div>
+  <div class="grid">
+    ${kpi("Litros hoje", num(T.L)+" L", num(T.ab)+" abastecimentos")}
+    ${kpi("Faturamento", mil(T.rec), "Ticket "+brl(T.ticket,0))}
+    ${kpi("Margem por litro", brl(T.mgL), st, sc)}
+    ${kpi("Conveniência", mil(T.conv), "Hoje")}
+  </div>
+  <div class="cols">
+    <div>
+      <div class="sec"><h2>Margem por combustível</h2><span class="sub">R$/L</span></div>
+      <div class="card scroll"><table>
+        <tr><th>Produto</th><th>Bomba</th><th>Custo</th><th>Margem</th><th>Litros</th></tr>
+        ${PROD.map(pr=>{const m=p.preco[pr.id]-p.custo[pr.id];const c=status(m)[0];return `<tr><td><b>${pr.nome}</b></td><td>${num(p.preco[pr.id],2)}</td><td>${num(p.custo[pr.id],2)}</td><td class="${c}">${num(m,2)}</td><td>${num(p.v[pr.id].L)}</td></tr>`}).join("")}
+      </table></div>
+    </div>
+    <div>
+      <div class="sec"><h2>Tanques</h2><span class="sub">medição automática</span></div>
+      <div class="card">
+        ${PROD.map(pr=>{const tk=p.tank[pr.id],pct=tk.nivel/tk.cap*100,c=pct<CONFIG.estoqueCriticoPct?"var(--red)":pct<35?"var(--amber)":"var(--green)",h=tk.nivel/p.base[pr.id]*24;
+          return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${pr.nome} · ${num(tk.cap/1000)} mil L</span><span class="${pct<CONFIG.estoqueCriticoPct?"r":"m"}">${num(pct)}% · ${h<24?num(h)+" h":num(h/24,1)+" dias"}${tk.pedido?" · carga a caminho":""}</span></div><div class="bar"><i style="width:${pct}%;background:${c}"></i></div></div>`}).join("")}
+      </div>
+    </div>
+  </div>`;
+}
+
+function viewAlertas(){
+  const list = S.alerts;
+  return `
+  <div class="sec" style="margin-top:0"><h2>${abertos().length} alertas abertos</h2><span class="sub">gerados automaticamente</span></div>
+  ${list.length?list.map((a,i)=>`<div class="alert" style="opacity:${a.ok?.5:1}"><span style="background:var(--${a.nivel==="r"?"red":"amber"})"></span><div style="flex:1"><b>${a.titulo}</b>${a.ok?' <span class="g" style="font-size:12px">· resolvido</span>':""}<div class="sub" style="margin-top:3px">${a.texto}</div><div class="${a.nivel}" style="font-size:11px;margin-top:4px">${hhmm(a.t)}</div></div>${a.ok?"":`<button class="chip" data-ok="${i}" style="align-self:center">Resolver</button>`}</div>`).join("")
+  :`<div class="card sub">Nenhum alerta ainda. Eles aparecem quando o estoque fica crítico, a margem cai abaixo da meta, um bico para de comunicar ou há diferença entre bomba e tanque.</div>`}`;
+}
+
+function viewPrecos(){
+  return `
+  <div class="sec" style="margin-top:0"><h2>Preço da rede × média ANP em ${CONFIG.cidade}</h2></div>
+  <div class="card scroll"><table>
+    <tr><th>Produto</th><th>Média rede</th><th>ANP região</th><th>Diferença</th></tr>
+    ${PROD.map(pr=>{const m=CONFIG.postos.reduce((a,p)=>a+p.preco[pr.id],0)/CONFIG.postos.length,ref=CONFIG.anp[pr.id],d=(m/ref.v-1)*100;
+      return `<tr><td><b>${pr.nome}</b></td><td>${brl(m)}</td><td>${brl(ref.v)} <span class="sub">(${ref.ref})</span></td><td class="${d>3?"r":d>0?"a":"g"}">${d>0?"+":""}${num(d,1)}%</td></tr>`}).join("")}
+  </table></div>
+  <div class="sec"><h2>Preço na bomba por unidade</h2></div>
+  <div class="card scroll"><table>
+    <tr><th>Unidade</th>${PROD.map(p=>`<th>${p.nome}</th>`).join("")}</tr>
+    ${CONFIG.postos.map(p=>`<tr><td><b>${p.nome}</b></td>${PROD.map(pr=>`<td>${num(p.preco[pr.id],2)}</td>`).join("")}</tr>`).join("")}
+  </table></div>
+  <div class="sec"><h2>Últimas compras</h2><span class="sub">NF-e de entrada (simuladas)</span></div>
+  <div class="card" style="padding:0 14px">
+    ${S.compras.map(c=>`<div class="row"><span><b>${c.prod} · ${num(c.L)} L</b><br><span class="sub">${c.dist} · ${c.posto} · ${c.t.toLocaleDateString("pt-BR")} ${c.t.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</span></span><span class="${c.trend>0?"r":c.trend<0?"g":""}">${brl(c.custo)}/L ${c.trend>0?"▲":c.trend<0?"▼":""}</span></div>`).join("")}
+  </div>`;
+}
+
+// ===== Render =====
+const VIEWS = {rede:["Rede",ICON.rede,viewRede],posto:["Unidades",ICON.posto,viewPosto],alertas:["Alertas",ICON.alerta,viewAlertas],precos:["Preços",ICON.preco,viewPrecos]};
+function render(){
+  const t = new Date();
+  document.getElementById("hdate").textContent = `${CONFIG.cidade} · ${t.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit"})}`;
+  document.getElementById("htitle").textContent = S.view==="rede" ? `${CONFIG.rede} · ${CONFIG.postos.length} unidades` : VIEWS[S.view][0];
+  document.getElementById("hlive").textContent = "Ao vivo · " + hhmm(t);
+  document.getElementById("view").innerHTML = VIEWS[S.view][2]();
+  const n = abertos().length;
+  document.getElementById("nav").innerHTML = Object.entries(VIEWS).map(([k,[l,ic]])=>`<button class="${k===S.view?"on":""}" data-view="${k}" aria-label="${l}">${svg(ic)}${l}${k==="alertas"&&n?`<span class="badge">${n}</span>`:""}</button>`).join("");
+}
+document.body.addEventListener("click",e=>{
+  const b = e.target.closest("button"); if(!b) return;
+  if (b.dataset.view){ S.view=b.dataset.view; window.scrollTo(0,0); }
+  if (b.dataset.posto){ S.posto=b.dataset.posto; S.view="posto"; window.scrollTo(0,0); }
+  if (b.dataset.ok){ S.alerts[+b.dataset.ok].ok=true; }
+  render();
+});
+document.getElementById("foot").innerHTML = `Preços de referência: médias de ${CONFIG.cidade} a partir do Levantamento de Preços de Combustíveis da ANP (gasolina, etanol e diesel S10: out/2026; aditivada: jul/2026). Vendas, custos, estoques, compras e alertas são gerados por simulação nesta página e não vêm de nenhum sistema da rede. Nenhum dado sai do seu aparelho.`;
+render();
+setInterval(tick, CONFIG.tickMs);
+</script>
+</body>
+</html>
